@@ -6,12 +6,10 @@
   <meta name="theme-color" content="#f5f5f3" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="오늘 뉴-스" />
-  <meta name="application-name" content="오늘 뉴-스" />
-  <title>오늘 뉴-스</title>
+  <meta name="apple-mobile-web-app-title" content="데일리 뉴스" />
+  <meta name="application-name" content="데일리 뉴스" />
+  <title>데일리 뉴스</title>
 
-  <!-- 미니멀 손그림 마커 노트 & 몽당연필 SVG 파비콘 -->
-  <link id="favicon-link" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23F5F5F3'/%3E%3Cg fill='none' stroke='%23111111' stroke-width='20' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M120 96 C 185 84, 295 82, 366 86 C 378 88, 382 102, 382 118 L 385 246'/%3E%3Cpath d='M388 334 L 388 394 C 388 412, 374 418, 356 418 L 348 418'/%3E%3Cpath d='M254 418 C 194 418, 138 422, 122 414 C 110 408, 114 388, 114 366 C 114 275, 112 175, 115 104'/%3E%3Cpath d='M156 154 C 178 138, 198 168, 222 154 C 246 140, 270 166, 296 152 C 316 142, 330 156, 344 150'/%3E%3Cpath d='M158 214 C 184 198, 206 226, 232 212 C 258 198, 282 224, 308 210 C 324 202, 336 212, 344 208'/%3E%3Cpath d='M162 276 C 184 262, 204 286, 228 274 C 252 262, 272 282, 296 272'/%3E%3C/g%3E%3Cg transform='translate(332, 326) rotate(36)' stroke='%23111111' stroke-width='19' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M -42 -84 L -42 -106 C -42 -124, 42 -124, 42 -106 L 42 -84 Z' fill='%23F5F5F3'/%3E%3Crect x='-42' y='-84' width='84' height='30' fill='%23F5F5F3'/%3E%3Crect x='-42' y='-54' width='84' height='104' fill='%23F5F5F3'/%3E%3Cline x1='-14' y1='-54' x2='-14' y2='50' stroke-width='15'/%3E%3Cline x1='14' y1='-54' x2='14' y2='50' stroke-width='15'/%3E%3Cpath d='M -42 50 L 0 118 L 42 50 Q 21 64 14 48 Q 0 64 -14 48 Q -21 64 -42 50 Z' fill='%23F5F5F3'/%3E%3Cpolygon points='-16,90 16,90 0,118' fill='%23111111'/%3E%3C/g%3E%3C/svg%3E" />
   <link id="apple-icon-link" rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="icon-192.png" />
@@ -81,13 +79,6 @@
       font-weight: 700;
       letter-spacing: -0.02em;
       color: var(--text-primary);
-    }
-    
-    .brand-sub {
-      font-size: 0.72rem;
-      font-weight: 500;
-      color: var(--text-muted);
-      margin-left: 3px;
     }
 
     .btn-today {
@@ -401,27 +392,8 @@
   <div class="container">
     <header>
       <div class="brand">
-        <svg class="brand-icon" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <rect width="512" height="512" rx="112" fill="#F5F5F3"/>
-          <g fill="none" stroke="#111111" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M 120 96 C 185 84, 295 82, 366 86 C 378 88, 382 102, 382 118 L 385 246"/>
-            <path d="M 388 334 L 388 394 C 388 412, 374 418, 356 418 L 348 418"/>
-            <path d="M 254 418 C 194 418, 138 422, 122 414 C 110 408, 114 388, 114 366 C 114 275, 112 175, 115 104"/>
-            <path d="M 156 154 C 178 138, 198 168, 222 154 C 246 140, 270 166, 296 152 C 316 142, 330 156, 344 150"/>
-            <path d="M 158 214 C 184 198, 206 226, 232 212 C 258 198, 282 224, 308 210 C 324 202, 336 212, 344 208"/>
-            <path d="M 162 276 C 184 262, 204 286, 228 274 C 252 262, 272 282, 296 272"/>
-          </g>
-          <g transform="translate(332, 326) rotate(36)" stroke="#111111" stroke-width="19" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M -42 -84 L -42 -106 C -42 -124, 42 -124, 42 -106 L 42 -84 Z" fill="#F5F5F3"/>
-            <rect x="-42" y="-84" width="84" height="30" fill="#F5F5F3"/>
-            <rect x="-42" y="-54" width="84" height="104" fill="#F5F5F3"/>
-            <line x1="-14" y1="-54" x2="-14" y2="50" stroke-width="15"/>
-            <line x1="14" y1="-54" x2="14" y2="50" stroke-width="15"/>
-            <path d="M -42 50 L 0 118 L 42 50 Q 21 64 14 48 Q 0 64 -14 48 Q -21 64 -42 50 Z" fill="#F5F5F3"/>
-            <polygon points="-16,90 16,90 0,118" fill="#111111"/>
-          </g>
-        </svg>
-      <h1 class="brand-title">오늘 뉴-스 <span class="brand-sub">(Made by 희원)</span></h1>
+        <img class="brand-icon" src="icon-192.png" alt="데일리 뉴스 아이콘" />
+        <h1 class="brand-title">데일리 뉴스</h1>
       </div>
       <button type="button" class="btn-today" id="todayBtn">오늘</button>
     </header>
@@ -449,140 +421,6 @@
   </div>
 
   <script>
-    (function setupAppleTouchIcon() {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = 512;
-        canvas.height = 512;
-        const ctx = canvas.getContext("2d");
-
-        function roundRectPath(c, x, y, w, h, r) {
-          c.beginPath();
-          c.moveTo(x + r, y);
-          c.lineTo(x + w - r, y);
-          c.quadraticCurveTo(x + w, y, x + w, y + r);
-          c.lineTo(x + w, y + h - r);
-          c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-          c.lineTo(x + r, y + h);
-          c.quadraticCurveTo(x, y + h, x, y + h - r);
-          c.lineTo(x, y + r);
-          c.quadraticCurveTo(x, y, x + r, y);
-          c.closePath();
-        }
-
-        ctx.fillStyle = "#F5F5F3";
-        roundRectPath(ctx, 0, 0, 512, 512, 112);
-        ctx.fill();
-
-        ctx.strokeStyle = "#111111";
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-
-        ctx.lineWidth = 20;
-        ctx.beginPath();
-        ctx.moveTo(120, 96);
-        ctx.bezierCurveTo(185, 84, 295, 82, 366, 86);
-        ctx.bezierCurveTo(378, 88, 382, 102, 382, 118);
-        ctx.lineTo(385, 246);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(388, 334);
-        ctx.lineTo(388, 394);
-        ctx.bezierCurveTo(388, 412, 374, 418, 356, 418);
-        ctx.lineTo(348, 418);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(254, 418);
-        ctx.bezierCurveTo(194, 418, 138, 422, 122, 414);
-        ctx.bezierCurveTo(110, 408, 114, 388, 114, 366);
-        ctx.bezierCurveTo(114, 275, 112, 175, 115, 104);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(156, 154);
-        ctx.bezierCurveTo(178, 138, 198, 168, 222, 154);
-        ctx.bezierCurveTo(246, 140, 270, 166, 296, 152);
-        ctx.bezierCurveTo(316, 142, 330, 156, 344, 150);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(158, 214);
-        ctx.bezierCurveTo(184, 198, 206, 226, 232, 212);
-        ctx.bezierCurveTo(258, 198, 282, 224, 308, 210);
-        ctx.bezierCurveTo(324, 202, 336, 212, 344, 208);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(162, 276);
-        ctx.bezierCurveTo(184, 262, 204, 286, 228, 274);
-        ctx.bezierCurveTo(252, 262, 272, 282, 296, 272);
-        ctx.stroke();
-
-        ctx.save();
-        ctx.translate(332, 326);
-        ctx.rotate((36 * Math.PI) / 180);
-
-        ctx.strokeStyle = "#111111";
-        ctx.lineWidth = 19;
-
-        ctx.fillStyle = "#F5F5F3";
-        ctx.beginPath();
-        ctx.moveTo(-42, -84);
-        ctx.lineTo(-42, -106);
-        ctx.bezierCurveTo(-42, -124, 42, -124, 42, -106);
-        ctx.lineTo(42, -84);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = "#F5F5F3";
-        ctx.fillRect(-42, -84, 84, 30);
-        ctx.strokeRect(-42, -84, 84, 30);
-
-        ctx.fillStyle = "#F5F5F3";
-        ctx.fillRect(-42, -54, 84, 104);
-        ctx.strokeRect(-42, -54, 84, 104);
-
-        ctx.lineWidth = 15;
-        ctx.beginPath();
-        ctx.moveTo(-14, -54);
-        ctx.lineTo(-14, 50);
-        ctx.moveTo(14, -54);
-        ctx.lineTo(14, 50);
-        ctx.stroke();
-
-        ctx.lineWidth = 19;
-        ctx.fillStyle = "#F5F5F3";
-        ctx.beginPath();
-        ctx.moveTo(-42, 50);
-        ctx.lineTo(0, 118);
-        ctx.lineTo(42, 50);
-        ctx.quadraticCurveTo(21, 64, 14, 48);
-        ctx.quadraticCurveTo(0, 64, -14, 48);
-        ctx.quadraticCurveTo(-21, 64, -42, 50);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = "#111111";
-        ctx.beginPath();
-        ctx.moveTo(-16, 90);
-        ctx.lineTo(16, 90);
-        ctx.lineTo(0, 118);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.restore();
-
-        const pngDataUrl = canvas.toDataURL("image/png");
-        const appleIcon = document.getElementById("apple-icon-link");
-        if (appleIcon) appleIcon.href = pngDataUrl;
-      } catch (e) {}
-    })();
-
     const $ = (id) => document.getElementById(id);
     const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; return e; };
     const pad = (n) => String(n).padStart(2, "0");
