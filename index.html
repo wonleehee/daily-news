@@ -65,20 +65,18 @@
       gap: 10px;
     }
 
-    .brand-icon {
-      width: 34px;
-      height: 34px;
-      border-radius: 9px;
-      flex-shrink: 0;
-      border: 1px solid var(--border-mid);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-    }
-
     .brand-title {
       font-size: 1.18rem;
       font-weight: 700;
       letter-spacing: -0.02em;
       color: var(--text-primary);
+    }
+
+    .brand-sub {
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-left: 3px;
     }
 
     .btn-today {
@@ -392,8 +390,7 @@
   <div class="container">
     <header>
       <div class="brand">
-        <img class="brand-icon" src="icon-192.png" alt="데일리 뉴스 아이콘" />
-        <h1 class="brand-title">데일리 뉴스</h1>
+        <h1 class="brand-title">오늘 뉴-스 <span class="brand-sub">(Made by 희원)</span></h1>
       </div>
       <button type="button" class="btn-today" id="todayBtn">오늘</button>
     </header>
