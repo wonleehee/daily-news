@@ -1,24 +1,14 @@
 {
-  "id": "/daily-news/",
+  "id": "./",
   "name": "오늘 뉴-스",
   "short_name": "오늘 뉴-스",
-  "start_url": "/daily-news/",
-  "scope": "/daily-news/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#f5f5f6",
   "theme_color": "#f5f5f3",
   "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }
