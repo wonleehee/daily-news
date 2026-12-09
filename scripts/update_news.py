@@ -27,7 +27,6 @@ class DailyNewsData(BaseModel):
 
 
 def fetch_seoul_weather() -> str:
-    """Open-Meteo 무료 API로 서울 오늘 예보 데이터 수집 (API 키 불필요)"""
     url = (
         "https://api.open-meteo.com/v1/forecast"
         "?latitude=37.5665&longitude=126.9780"
@@ -44,7 +43,6 @@ def fetch_seoul_weather() -> str:
 
 
 def fetch_google_news_rss(query: str, limit: int = 12) -> list[dict]:
-    """Google News 한국어 RSS에서 최근 24시간(when:1d) 기사 제목과 언론사 수집"""
     encoded = urllib.parse.quote(f"{query} when:1d")
     url = f"https://news.google.com/rss/search?q={encoded}&hl=ko&gl=KR&ceid=KR:ko"
     items = []
@@ -63,6 +61,7 @@ def fetch_google_news_rss(query: str, limit: int = 12) -> list[dict]:
 
 
 def main():
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     kst = timezone(timedelta(hours=9))
     now_kst = datetime.now(kst)
     today_key = now_kst.strftime("%Y-%m-%d")
@@ -74,7 +73,7 @@ def main():
         "사회_사건사고": fetch_google_news_rss("한국 사회 사건 사고 검찰 법원", limit=15),
     }
 
-    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    client = genai.Client(api_key=api_key)
 
     prompt = f"""
 기준 시각: {now_kst.strftime("%Y-%m-%d %H:%M")} (KST)
@@ -93,7 +92,7 @@ def main():
 3. 문체 및 분량 규칙 (매우 중요):
    - 각 항목의 text는 정확히 3문장 내외로 작성할 것.
    - 제목(title)과 본문(text)의 모든 문장은 반드시 명사 또는 명사형 어미('~함', '~임', '~기록', '~예정', '~발표', '~전망', '~추진', '~주의', '~가능성' 등)로 끝맺을 것. ('~다.', '~요.' 절대 금지)
-   - 배경 설명, 부연 해설, URL 링크, 출처 표기, 줄바꿈(\n) 문단 구분을 절대 넣지 말고 핵심 사실만 간결하게 이어 쓸 것.
+   - 배경 설명, 부연 해설, URL 링크, 출처 표기, 줄바꿈(\\n) 문단 구분을 절대 넣지 말고 핵심 사실만 간결하게 이어 쓸 것.
 
 [서울 기상청/Open-Meteo 데이터]
 {weather_raw}
@@ -102,15 +101,29 @@ def main():
 {json.dumps(news_raw, ensure_ascii=False)}
 """
 
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=DailyNewsData,
-            temperature=0.2,
-        ),
-    )
+    models_to_try = ["gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-3.5-flash"]
+    response = None
+    last_err = None
+
+    for model_name in models_to_try:
+        try:
+            print(f"모델 시도 중: {model_name}")
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=DailyNewsData,
+                    temperature=0.2,
+                ),
+            )
+            break
+        except Exception as e:
+            print(f"[{model_name}] 실패: {e}")
+            last_err = e
+
+    if response is None:
+        raise RuntimeError(f"모든 모델 호출 실패. 마지막 오류: {last_err}")
 
     parsed = json.loads(response.text)
 
@@ -122,7 +135,6 @@ def main():
         all_data = {}
 
     all_data[today_key] = parsed
-    # 날짜순 정렬 유지
     sorted_data = dict(sorted(all_data.items()))
 
     with open(data_path, "w", encoding="utf-8") as f:
