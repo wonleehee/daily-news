@@ -1,730 +1,150 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#f5f5f3" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="데일리 뉴스" />
-  <meta name="application-name" content="데일리 뉴스" />
-  <title>데일리 뉴스</title>
+import os
+import json
+import urllib.parse
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone, timedelta
+import requests
+from google import genai
+from google.genai import types
+from pydantic import BaseModel, Field
 
-  <!-- 미니멀 손그림 마커 노트 & 몽당연필 SVG 파비콘 -->
-  <link id="favicon-link" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23F5F5F3'/%3E%3Cg fill='none' stroke='%23111111' stroke-width='20' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M120 96 C 185 84, 295 82, 366 86 C 378 88, 382 102, 382 118 L 385 246'/%3E%3Cpath d='M388 334 L 388 394 C 388 412, 374 418, 356 418 L 348 418'/%3E%3Cpath d='M254 418 C 194 418, 138 422, 122 414 C 110 408, 114 388, 114 366 C 114 275, 112 175, 115 104'/%3E%3Cpath d='M156 154 C 178 138, 198 168, 222 154 C 246 140, 270 166, 296 152 C 316 142, 330 156, 344 150'/%3E%3Cpath d='M158 214 C 184 198, 206 226, 232 212 C 258 198, 282 224, 308 210 C 324 202, 336 212, 344 208'/%3E%3Cpath d='M162 276 C 184 262, 204 286, 228 274 C 252 262, 272 282, 296 272'/%3E%3C/g%3E%3Cg transform='translate(332, 326) rotate(36)' stroke='%23111111' stroke-width='19' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M -42 -84 L -42 -106 C -42 -124, 42 -124, 42 -106 L 42 -84 Z' fill='%23F5F5F3'/%3E%3Crect x='-42' y='-84' width='84' height='30' fill='%23F5F5F3'/%3E%3Crect x='-42' y='-54' width='84' height='104' fill='%23F5F5F3'/%3E%3Cline x1='-14' y1='-54' x2='-14' y2='50' stroke-width='15'/%3E%3Cline x1='14' y1='-54' x2='14' y2='50' stroke-width='15'/%3E%3Cpath d='M -42 50 L 0 118 L 42 50 Q 21 64 14 48 Q 0 64 -14 48 Q -21 64 -42 50 Z' fill='%23F5F5F3'/%3E%3Cpolygon points='-16,90 16,90 0,118' fill='%23111111'/%3E%3C/g%3E%3C/svg%3E" />
-  <link id="apple-icon-link" rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
-  <!-- 안드로이드 WebAPK 빌더가 안정적으로 인식하는 정적 Data URI Manifest -->
-  <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/png" href="icon-192.png" />
 
-  <style>
-    :root {
-      --bg-page: #f5f5f6;
-      --bg-card: #ffffff;
-      --bg-subtle: #ededef;
-      --bg-hover: #e4e4e7;
-      --border-light: #e4e4e7;
-      --border-mid: #d4d4d8;
-      --text-primary: #18181b;
-      --text-secondary: #3f3f46;
-      --text-muted: #71717a;
-      --text-faint: #a1a1aa;
-      --text-disabled: #d4d4d8;
-      --accent-dark: #27272a;
-      --accent-mid: #52525b;
+class WeatherItem(BaseModel):
+    title: str = Field(description="서울 오늘 날씨 요약 제목 (예: 서울 맑음, 최저 3도·최고 12도). 반드시 명사/명사구로 끝맺음.")
+    text: str = Field(description="서울 오늘 기온, 강수 확률, 체감/특이사항 등 3문장 내외. 모든 문장은 명사/명사구로 끝맺음. 링크나 배경 설명 금지.")
+
+
+class NewsItem(BaseModel):
+    title: str = Field(description="핵심 이슈 헤드라인 (25자 이내, 명사/명사구로 끝맺음)")
+    text: str = Field(description="지난 24시간 여러 언론사 보도를 종합한 핵심 사실 3문장. 모든 문장을 '~함', '~임', '~전망', '~발표', '~기록' 등 명사형으로 끝맺음. 배경 설명, 링크, 줄바꿈 문단 없음.")
+
+
+class DailyNewsData(BaseModel):
+    weather: WeatherItem
+    politics: list[NewsItem] = Field(description="정치 & 외교 핵심 뉴스 정확히 2건", min_length=2, max_length=2)
+    economy: list[NewsItem] = Field(description="경제 핵심 뉴스 정확히 2건", min_length=2, max_length=2)
+    society: list[NewsItem] = Field(description="사회 & 사건사고 핵심 뉴스 정확히 2건", min_length=2, max_length=2)
+
+
+def fetch_seoul_weather() -> str:
+    url = (
+        "https://api.open-meteo.com/v1/forecast"
+        "?latitude=37.5665&longitude=126.9780"
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max"
+        "&timezone=Asia%2FSeoul&forecast_days=1"
+    )
+    try:
+        res = requests.get(url, timeout=15)
+        res.raise_for_status()
+        d = res.json().get("daily", {})
+        return json.dumps(d, ensure_ascii=False)
+    except Exception as e:
+        return f"날씨 API 조회 실패: {e}"
+
+
+def fetch_google_news_rss(query: str, limit: int = 12) -> list[dict]:
+    encoded = urllib.parse.quote(f"{query} when:1d")
+    url = f"https://news.google.com/rss/search?q={encoded}&hl=ko&gl=KR&ceid=KR:ko"
+    items = []
+    try:
+        res = requests.get(url, timeout=15, headers={"User-Agent": "Mozilla/5.0"})
+        res.raise_for_status()
+        root = ET.fromstring(res.text)
+        for item in root.findall("./channel/item")[:limit]:
+            title = item.findtext("title") or ""
+            pub_date = item.findtext("pubDate") or ""
+            source = item.findtext("source") or ""
+            items.append({"title": title, "source": source, "pubDate": pub_date})
+    except Exception as e:
+        items.append({"error": str(e)})
+    return items
+
+
+def main():
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY가 비어 있습니다. Settings > Secrets and variables > Actions를 확인하세요.")
+
+    kst = timezone(timedelta(hours=9))
+    now_kst = datetime.now(kst)
+    today_key = now_kst.strftime("%Y-%m-%d")
+
+    weather_raw = fetch_seoul_weather()
+    news_raw = {
+        "정치_외교": fetch_google_news_rss("한국 정치 대통령 국회 외교", limit=15),
+        "경제": fetch_google_news_rss("한국 경제 코스피 환율 기업 금리", limit=15),
+        "사회_사건사고": fetch_google_news_rss("한국 사회 사건 사고 검찰 법원", limit=15),
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
-      background-color: var(--bg-page);
-      color: var(--text-primary);
-      line-height: 1.6;
-      -webkit-font-smoothing: antialiased;
-      padding: 16px 14px 48px;
-    }
-
-    .container {
-      max-width: 640px;
-      margin: 0 auto;
-    }
-
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 6px 4px 16px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .brand-icon {
-      width: 34px;
-      height: 34px;
-      border-radius: 9px;
-      flex-shrink: 0;
-      border: 1px solid var(--border-mid);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-    }
-
-    .brand-title {
-      font-size: 1.18rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      color: var(--text-primary);
-    }
-
-    .btn-today {
-      background: var(--bg-card);
-      border: 1px solid var(--border-mid);
-      color: var(--text-secondary);
-      font-size: 0.78rem;
-      font-weight: 600;
-      padding: 6px 12px;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: background 0.15s ease;
-    }
-
-    .btn-today:hover {
-      background: var(--bg-subtle);
-    }
-
-    .calendar-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-light);
-      border-radius: 16px;
-      padding: 18px 16px 16px;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-      margin-bottom: 16px;
-    }
-
-    .cal-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 14px;
-      padding: 0 4px;
-    }
-
-    .cal-month-title {
-      font-size: 1rem;
-      font-weight: 700;
-      color: var(--text-primary);
-      letter-spacing: -0.01em;
-    }
-
-    .cal-nav {
-      display: flex;
-      gap: 6px;
-    }
-
-    .cal-nav button {
-      width: 30px;
-      height: 30px;
-      border: 1px solid var(--border-light);
-      background: var(--bg-page);
-      color: var(--text-secondary);
-      border-radius: 8px;
-      font-size: 0.9rem;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .cal-nav button:hover:not(:disabled) {
-      background: var(--bg-hover);
-    }
-
-    .cal-nav button:disabled {
-      color: var(--text-disabled);
-      cursor: default;
-      opacity: 0.5;
-    }
-
-    .weekdays {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      text-align: center;
-      font-size: 0.74rem;
-      font-weight: 600;
-      color: var(--text-muted);
-      margin-bottom: 8px;
-    }
-
-    .days-grid {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      gap: 4px;
-    }
-
-    .day-cell {
-      aspect-ratio: 1 / 0.92;
-      border: none;
-      background: transparent;
-      border-radius: 10px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      cursor: pointer;
-      color: var(--text-secondary);
-      font-size: 0.88rem;
-      font-weight: 500;
-      position: relative;
-      transition: background 0.12s ease, transform 0.08s ease;
-    }
-
-    .day-cell:hover:not(.empty):not(.future) {
-      background: var(--bg-subtle);
-    }
-
-    .day-cell:active:not(.empty):not(.future) {
-      transform: scale(0.95);
-    }
-
-    .day-cell.empty {
-      cursor: default;
-    }
-
-    .day-cell.future {
-      color: var(--text-disabled);
-      cursor: not-allowed;
-      pointer-events: none;
-    }
-
-    .day-cell.today {
-      font-weight: 700;
-      color: var(--text-primary);
-      background: var(--bg-subtle);
-    }
-
-    .day-cell.selected {
-      background: var(--accent-dark);
-      color: #ffffff;
-      font-weight: 700;
-    }
-
-    .day-dot {
-      width: 4px;
-      height: 4px;
-      border-radius: 50%;
-      background-color: var(--text-faint);
-    }
-
-    .day-cell.selected .day-dot {
-      background-color: #d4d4d8;
-    }
-
-    .content-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-light);
-      border-radius: 16px;
-      padding: 20px 18px 24px;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-    }
-
-    .date-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding-bottom: 14px;
-      margin-bottom: 18px;
-      border-bottom: 1px solid var(--border-light);
-      gap: 8px;
-    }
-
-    .selected-date-label {
-      font-size: 1.05rem;
-      font-weight: 700;
-      color: var(--text-primary);
-      letter-spacing: -0.02em;
-    }
-
-    .bar-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .mode-badge {
-      font-size: 0.76rem;
-      color: var(--text-muted);
-      background: var(--bg-page);
-      padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border-light);
-      cursor: pointer;
-      user-select: none;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 36px;
-      height: 26px;
-      transition: background 0.15s ease;
-    }
-
-    .mode-badge:hover {
-      background: var(--bg-subtle);
-    }
-
-    .btn-icon-refresh {
-      width: 26px;
-      height: 26px;
-      border-radius: 999px;
-      border: 1px solid var(--border-light);
-      background: var(--bg-page);
-      color: var(--text-secondary);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: background 0.15s ease, transform 0.2s ease;
-    }
-
-    .btn-icon-refresh:hover {
-      background: var(--bg-subtle);
-    }
-
-    .btn-icon-refresh.spinning svg {
-      animation: spin 0.45s ease;
-    }
-
-    @keyframes spin {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
-    }
-
-    .weather-banner {
-      background: var(--bg-subtle);
-      border: 1px solid var(--border-mid);
-      border-radius: 12px;
-      padding: 13px 15px;
-      margin-bottom: 20px;
-    }
-
-    .weather-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 4px;
-      gap: 8px;
-    }
-
-    .weather-tag {
-      font-size: 0.76rem;
-      font-weight: 700;
-      color: var(--text-muted);
-      letter-spacing: 0.02em;
-    }
-
-    .weather-temp {
-      font-size: 0.84rem;
-      font-weight: 700;
-      color: var(--text-primary);
-    }
-
-    .weather-summary {
-      font-size: 0.9rem;
-      font-weight: 700;
-      color: var(--text-primary);
-      line-height: 1.45;
-      margin-bottom: 3px;
-      word-break: keep-all;
-    }
-
-    .weather-detail {
-      font-size: 0.83rem;
-      color: var(--text-secondary);
-      line-height: 1.5;
-      word-break: keep-all;
-    }
-
-    .category-section {
-      margin-bottom: 22px;
-    }
-
-    .category-section:last-child {
-      margin-bottom: 0;
-    }
-
-    .category-title {
-      font-size: 0.8rem;
-      font-weight: 700;
-      color: var(--text-muted);
-      letter-spacing: 0.02em;
-      margin-bottom: 10px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .category-title::before {
-      content: "";
-      display: inline-block;
-      width: 6px;
-      height: 6px;
-      border-radius: 2px;
-      background: var(--accent-mid);
-    }
-
-    .news-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .news-item {
-      background: var(--bg-page);
-      border: 1px solid var(--border-light);
-      border-radius: 12px;
-      padding: 13px 14px;
-    }
-
-    .news-headline {
-      font-size: 0.94rem;
-      font-weight: 700;
-      color: var(--text-primary);
-      margin-bottom: 5px;
-      line-height: 1.45;
-      word-break: keep-all;
-    }
-
-    .news-desc {
-      font-size: 0.86rem;
-      color: var(--text-secondary);
-      line-height: 1.58;
-      word-break: keep-all;
-    }
-
-    .passage-wrap {
-      background: var(--bg-page);
-      border: 1px solid var(--border-light);
-      border-radius: 14px;
-      padding: 22px 20px 20px;
-      animation: fadeIn 0.2s ease;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(3px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .passage-text {
-      font-size: 0.98rem;
-      color: var(--text-primary);
-      line-height: 1.9;
-      letter-spacing: -0.01em;
-      word-break: keep-all;
-      margin-bottom: 18px;
-    }
-
-    .passage-meta {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      padding-top: 12px;
-      border-top: 1px solid var(--border-light);
-      font-size: 0.82rem;
-      color: var(--text-muted);
-      font-weight: 500;
-    }
-
-    .loading-box {
-      text-align: center;
-      padding: 36px 12px;
-      color: var(--text-muted);
-      font-size: 0.88rem;
-    }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <header>
-      <div class="brand">
-        <svg class="brand-icon" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <rect width="512" height="512" rx="112" fill="#F5F5F3"/>
-          <g fill="none" stroke="#111111" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M 120 96 C 185 84, 295 82, 366 86 C 378 88, 382 102, 382 118 L 385 246"/>
-            <path d="M 388 334 L 388 394 C 388 412, 374 418, 356 418 L 348 418"/>
-            <path d="M 254 418 C 194 418, 138 422, 122 414 C 110 408, 114 388, 114 366 C 114 275, 112 175, 115 104"/>
-            <path d="M 156 154 C 178 138, 198 168, 222 154 C 246 140, 270 166, 296 152 C 316 142, 330 156, 344 150"/>
-            <path d="M 158 214 C 184 198, 206 226, 232 212 C 258 198, 282 224, 308 210 C 324 202, 336 212, 344 208"/>
-            <path d="M 162 276 C 184 262, 204 286, 228 274 C 252 262, 272 282, 296 272"/>
-          </g>
-          <g transform="translate(332, 326) rotate(36)" stroke="#111111" stroke-width="19" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M -42 -84 L -42 -106 C -42 -124, 42 -124, 42 -106 L 42 -84 Z" fill="#F5F5F3"/>
-            <rect x="-42" y="-84" width="84" height="30" fill="#F5F5F3"/>
-            <rect x="-42" y="-54" width="84" height="104" fill="#F5F5F3"/>
-            <line x1="-14" y1="-54" x2="-14" y2="50" stroke-width="15"/>
-            <line x1="14" y1="-54" x2="14" y2="50" stroke-width="15"/>
-            <path d="M -42 50 L 0 118 L 42 50 Q 21 64 14 48 Q 0 64 -14 48 Q -21 64 -42 50 Z" fill="#F5F5F3"/>
-            <polygon points="-16,90 16,90 0,118" fill="#111111"/>
-          </g>
-        </svg>
-        <h1 class="brand-title">데일리 뉴스</h1>
-      </div>
-      <button type="button" class="btn-today" id="todayBtn">오늘</button>
-    </header>
-
-    <section class="calendar-card" aria-label="월간 달력">
-      <div class="cal-header">
-        <span class="cal-month-title" id="monthLabel">2026년 12월</span>
-        <div class="cal-nav">
-          <button type="button" id="prevMonthBtn" aria-label="이전 달">‹</button>
-          <button type="button" id="nextMonthBtn" aria-label="다음 달">›</button>
-        </div>
-      </div>
-      <div class="weekdays">
-        <span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span>
-      </div>
-      <div class="days-grid" id="daysGrid"></div>
-    </section>
-
-    <main class="content-card" aria-live="polite">
-      <div class="date-bar">
-        <h2 class="selected-date-label" id="selectedDateTitle">2026년 12월 9일 (수)</h2>
-        <div class="bar-actions">
-          <button type="button" class="mode-badge" id="modeBadge" title="뉴스 / 📖 전환">NEWS</button>
-          <button type="button" class="btn-icon-refresh" id="refreshBtn" aria-label="새로고침" title="새로고침">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-              <path d="M3 3v5h5"/>
-              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
-              <path d="M16 16h5v5"/>
-            </svg>
-          </button>
-        </div>
-      </div>
-      <div id="contentContainer"></div>
-    </main>
-  </div>
-
-  <script>
-    (function setupAppleTouchIcon() {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = 512;
-        canvas.height = 512;
-        const ctx = canvas.getContext("2d");
-
-        function roundRectPath(c, x, y, w, h, r) {
-          c.beginPath();
-          c.moveTo(x + r, y);
-          c.lineTo(x + w - r, y);
-          c.quadraticCurveTo(x + w, y, x + w, y + r);
-          c.lineTo(x + w, y + h - r);
-          c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-          c.lineTo(x + r, y + h);
-          c.quadraticCurveTo(x, y + h, x, y + h - r);
-          c.lineTo(x, y + r);
-          c.quadraticCurveTo(x, y, x + r, y);
-          c.closePath();
-        }
-
-        ctx.fillStyle = "#F5F5F3";
-        roundRectPath(ctx, 0, 0, 512, 512, 112);
-        ctx.fill();
-
-        ctx.strokeStyle = "#111111";
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-
-        ctx.lineWidth = 20;
-        ctx.beginPath();
-        ctx.moveTo(120, 96);
-        ctx.bezierCurveTo(185, 84, 295, 82, 366, 86);
-        ctx.bezierCurveTo(378, 88, 382, 102, 382, 118);
-        ctx.lineTo(385, 246);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(388, 334);
-        ctx.lineTo(388, 394);
-        ctx.bezierCurveTo(388, 412, 374, 418, 356, 418);
-        ctx.lineTo(348, 418);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(254, 418);
-        ctx.bezierCurveTo(194, 418, 138, 422, 122, 414);
-        ctx.bezierCurveTo(110, 408, 114, 388, 114, 366);
-        ctx.bezierCurveTo(114, 275, 112, 175, 115, 104);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(156, 154);
-        ctx.bezierCurveTo(178, 138, 198, 168, 222, 154);
-        ctx.bezierCurveTo(246, 140, 270, 166, 296, 152);
-        ctx.bezierCurveTo(316, 142, 330, 156, 344, 150);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(158, 214);
-        ctx.bezierCurveTo(184, 198, 206, 226, 232, 212);
-        ctx.bezierCurveTo(258, 198, 282, 224, 308, 210);
-        ctx.bezierCurveTo(324, 202, 336, 212, 344, 208);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(162, 276);
-        ctx.bezierCurveTo(184, 262, 204, 286, 228, 274);
-        ctx.bezierCurveTo(252, 262, 272, 282, 296, 272);
-        ctx.stroke();
-
-        ctx.save();
-        ctx.translate(332, 326);
-        ctx.rotate((36 * Math.PI) / 180);
-
-        ctx.strokeStyle = "#111111";
-        ctx.lineWidth = 19;
-
-        ctx.fillStyle = "#F5F5F3";
-        ctx.beginPath();
-        ctx.moveTo(-42, -84);
-        ctx.lineTo(-42, -106);
-        ctx.bezierCurveTo(-42, -124, 42, -124, 42, -106);
-        ctx.lineTo(42, -84);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = "#F5F5F3";
-        ctx.fillRect(-42, -84, 84, 30);
-        ctx.strokeRect(-42, -84, 84, 30);
-
-        ctx.fillStyle = "#F5F5F3";
-        ctx.fillRect(-42, -54, 84, 104);
-        ctx.strokeRect(-42, -54, 84, 104);
-
-        ctx.lineWidth = 15;
-        ctx.beginPath();
-        ctx.moveTo(-14, -54);
-        ctx.lineTo(-14, 50);
-        ctx.moveTo(14, -54);
-        ctx.lineTo(14, 50);
-        ctx.stroke();
-
-        ctx.lineWidth = 19;
-        ctx.fillStyle = "#F5F5F3";
-        ctx.beginPath();
-        ctx.moveTo(-42, 50);
-        ctx.lineTo(0, 118);
-        ctx.lineTo(42, 50);
-        ctx.quadraticCurveTo(21, 64, 14, 48);
-        ctx.quadraticCurveTo(0, 64, -14, 48);
-        ctx.quadraticCurveTo(-21, 64, -42, 50);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = "#111111";
-        ctx.beginPath();
-        ctx.moveTo(-16, 90);
-        ctx.lineTo(16, 90);
-        ctx.lineTo(0, 118);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.restore();
-
-        const pngDataUrl = canvas.toDataURL("image/png");
-        const appleIcon = document.getElementById("apple-icon-link");
-        if (appleIcon) appleIcon.href = pngDataUrl;
-      } catch (e) {}
-    })();
-
-    const $ = (id) => document.getElementById(id);
-    const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; return e; };
-    const pad = (n) => String(n).padStart(2, "0");
-    const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    const SECTIONS = [["politics", "정치 & 외교"], ["economy", "경제"], ["society", "사회 & 사건사고"]];
-    let days = {}, selected = keyOf(new Date()), isLoading = true;
-    let year = new Date().getFullYear(), month = new Date().getMonth();
-
-    function renderCalendar() {
-      const now = new Date(), today = keyOf(now);
-      $("monthLabel").textContent = `${year}년 ${month + 1}월`;
-      $("nextMonthBtn").disabled = year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth());
-      $("daysGrid").replaceChildren();
-      for (let i = new Date(year, month, 1).getDay(); i > 0; i--) $("daysGrid").append(el("div", "day-cell empty"));
-      for (let d = 1; d <= new Date(year, month + 1, 0).getDate(); d++) {
-        const k = `${year}-${pad(month + 1)}-${pad(d)}`;
-        const btn = el("button", "day-cell");
-        btn.type = "button";
-        btn.append(el("span", "", String(d)));
-        if (k > today) { btn.classList.add("future"); btn.disabled = true; }
-        else {
-          if (k === today) btn.classList.add("today");
-          if (k === selected) btn.classList.add("selected");
-          if (days[k]) btn.append(el("span", "day-dot"));
-          btn.onclick = () => { selected = k; render(); };
-        }
-        $("daysGrid").append(btn);
-      }
-    }
-
-    function render() {
-      renderCalendar();
-      const [y, m, d] = selected.split("-").map(Number);
-      $("selectedDateTitle").textContent = `${y}년 ${m}월 ${d}일 (${"일월화수목금토"[new Date(y, m - 1, d).getDay()]})`;
-      const box = $("contentContainer");
-      box.replaceChildren();
-      const day = days[selected];
-      const empty = () => box.append(el("div", "loading-box", isLoading ? "불러오는 중..." : "아직 발행된 글이 없어요"));
-      if (!day) return empty();
-
-      if (day.weather) {
-        const w = el("section", "weather-banner");
-        w.append(el("div", "weather-tag", "오늘 날씨"), el("div", "weather-summary", day.weather.title), el("div", "weather-detail", day.weather.text));
-        box.append(w);
-      }
-      SECTIONS.forEach(([key, name]) => {
-        if (!day[key]?.length) return;
-        const sec = el("section", "category-section"), ul = el("ul", "news-list");
-        day[key].forEach((n) => {
-          const li = el("li", "news-item");
-          li.append(el("div", "news-headline", n.title), el("div", "news-desc", n.text));
-          ul.append(li);
-        });
-        sec.append(el("h3", "category-title", name), ul);
-        box.append(sec);
-      });
-    }
-
-    const shift = (n) => { const d = new Date(year, month + n, 1); year = d.getFullYear(); month = d.getMonth(); renderCalendar(); };
-    $("prevMonthBtn").onclick = () => shift(-1);
-    $("nextMonthBtn").onclick = () => shift(1);
-    $("modeBadge").style.display = "none";
-    $("refreshBtn").hidden = true;
-    $("refreshBtn").style.display = "none";
-    $("todayBtn").onclick = () => { const now = new Date(); year = now.getFullYear(); month = now.getMonth(); selected = keyOf(now); render(); };
-    async function loadData() {
-      try {
-        const res = await fetch(`./data.json?t=${Date.now()}`, { cache: "no-store" });
-        if (res.ok) days = await res.json();
-      } catch (e) {}
-      isLoading = false;
-      render();
-    }
-
-    render();
-    loadData();
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-  </script>
-</body>
-</html>
+    client = genai.Client(api_key=api_key)
+
+    prompt = f"""
+기준 시각: {now_kst.strftime("%Y-%m-%d %H:%M")} (KST)
+
+아래 제공된 서울 기상 데이터와 지난 24시간 한국 주요 언론사 뉴스 목록을 종합하여 오늘의 데일리 뉴스 JSON을 작성하라.
+
+[엄격한 작성 규칙]
+1. 구성:
+   - weather: 서울 오늘 날씨 1건
+   - politics: 정치 & 외교 핵심 이슈 2건
+   - economy: 경제 핵심 이슈 2건
+   - society: 사회 & 사건사고 핵심 이슈 2건
+2. 기사 선정 기준:
+   - 지난 24시간 동안 여러 언론사가 공통으로 비중 있게 다룬 가장 중요한 뉴스를 선별할 것.
+   - 동일 사안에 대한 여러 언론사 보도 내용을 하나로 종합할 것.
+3. 문체 및 분량 규칙 (매우 중요):
+   - 각 항목의 text는 정확히 3문장 내외로 작성할 것.
+   - 제목(title)과 본문(text)의 모든 문장은 반드시 명사 또는 명사형 어미('~함', '~임', '~기록', '~예정', '~발표', '~전망', '~추진', '~주의', '~가능성' 등)로 끝맺을 것. ('~다.', '~요.' 절대 금지)
+   - 배경 설명, 부연 해설, URL 링크, 출처 표기, 줄바꿈(\\n) 문단 구분을 절대 넣지 말고 핵심 사실만 간결하게 이어 쓸 것.
+
+[서울 기상청/Open-Meteo 데이터]
+{weather_raw}
+
+[최근 24시간 언론사별 헤드라인 데이터]
+{json.dumps(news_raw, ensure_ascii=False)}
+"""
+
+    models_to_try = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-flash-preview"]
+    response = None
+    last_err = None
+
+    for model_name in models_to_try:
+        try:
+            print(f"모델 시도 중: {model_name}")
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=DailyNewsData,
+                    temperature=0.2,
+                ),
+            )
+            break
+        except Exception as e:
+            print(f"[{model_name}] 실패: {e}")
+            last_err = e
+
+    if response is None:
+        raise RuntimeError(f"모든 모델 호출 실패. 마지막 오류: {last_err}")
+
+    parsed = json.loads(response.text)
+
+    data_path = "data.json"
+    if os.path.exists(data_path):
+        with open(data_path, "r", encoding="utf-8") as f:
+            all_data = json.load(f)
+    else:
+        all_data = {}
+
+    all_data[today_key] = parsed
+    sorted_data = dict(sorted(all_data.items()))
+
+    with open(data_path, "w", encoding="utf-8") as f:
+        json.dump(sorted_data, f, ensure_ascii=False, indent=2)
+
+    print(f"[{today_key}] data.json 업데이트 완료")
+
+
+if __name__ == "__main__":
+    main()
