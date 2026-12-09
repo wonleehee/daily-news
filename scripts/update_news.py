@@ -10,13 +10,27 @@ from pydantic import BaseModel, Field
 
 
 class WeatherItem(BaseModel):
-    title: str = Field(description="서울 오늘 날씨 요약 제목 (예: 서울 맑음, 최저 3도·최고 12도). 반드시 명사/명사구로 끝맺음.")
-    text: str = Field(description="서울 오늘 기온, 강수 확률, 체감/특이사항 등 3문장 내외. 모든 문장은 명사/명사구로 끝맺음. 링크나 배경 설명 금지.")
+    title: str = Field(
+        description="서울 오늘 날씨 요약 제목 (예: 서울 맑음, 최저 3도·최고 12도). 반드시 순수 명사/명사구로 끝맺음."
+    )
+    text: str = Field(
+        description="서울 오늘 기온, 강수 확률, 바람·체감 특이사항 등 3문장 내외. '~함/~임/~됨' 같은 용언 어미를 피하고 순수 명사/명사구로 끝맺음."
+    )
 
 
 class NewsItem(BaseModel):
-    title: str = Field(description="핵심 이슈 헤드라인 (25자 이내, 명사/명사구로 끝맺음)")
-    text: str = Field(description="지난 24시간 여러 언론사 보도를 종합한 핵심 사실 3문장. 모든 문장을 '~함', '~임', '~전망', '~발표', '~기록' 등 명사형으로 끝맺음. 배경 설명, 링크, 줄바꿈 문단 없음.")
+    title: str = Field(description="핵심 이슈 헤드라인 (25자 이내, 순수 명사/명사구로 끝맺음)")
+    text: str = Field(
+        description=(
+            "제목(title)을 첫 문장에서 그대로 반복하지 말고, "
+            "① 사건·이슈가 불거진 사전 배경과 구체적 경위(언제·어디서·무엇을·왜), "
+            "② 핵심 수치·사실·양측 입장, "
+            "③ 현재 진행 상황이나 후속 조치를 담은 3~4문장. "
+            "모든 문장의 끝은 '~함', '~임', '~됨' 같은 서술어 어미 대신 반드시 순수 명사 또는 명사구로 딱 끊어서 끝맺음 "
+            "(예: '이목 집중', '검찰 송치 예정', '공개 의결', '1조 2,000억 원 순매도', '표결 추진', '긴급 체포'). "
+            "상투적 마무리 문장 절대 금지."
+        )
+    )
 
 
 class DailyNewsData(BaseModel):
@@ -42,7 +56,7 @@ def fetch_seoul_weather() -> str:
         return f"날씨 API 조회 실패: {e}"
 
 
-def fetch_google_news_rss(query: str, limit: int = 12) -> list[dict]:
+def fetch_google_news_rss(query: str, limit: int = 20) -> list[dict]:
     encoded = urllib.parse.quote(f"{query} when:1d")
     url = f"https://news.google.com/rss/search?q={encoded}&hl=ko&gl=KR&ceid=KR:ko"
     items = []
@@ -62,15 +76,18 @@ def fetch_google_news_rss(query: str, limit: int = 12) -> list[dict]:
 
 def main():
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY가 비어 있습니다. Settings > Secrets and variables > Actions를 확인하세요.")
+
     kst = timezone(timedelta(hours=9))
     now_kst = datetime.now(kst)
     today_key = now_kst.strftime("%Y-%m-%d")
 
     weather_raw = fetch_seoul_weather()
     news_raw = {
-        "정치_외교": fetch_google_news_rss("한국 정치 대통령 국회 외교", limit=15),
-        "경제": fetch_google_news_rss("한국 경제 코스피 환율 기업 금리", limit=15),
-        "사회_사건사고": fetch_google_news_rss("한국 사회 사건 사고 검찰 법원", limit=15),
+        "정치_외교": fetch_google_news_rss("한국 정치 대통령 국회 외교", limit=20),
+        "경제": fetch_google_news_rss("한국 경제 코스피 환율 기업 금리", limit=20),
+        "사회_사건사고": fetch_google_news_rss("한국 사회 사건 사고 검찰 법원", limit=20),
     }
 
     client = genai.Client(api_key=api_key)
@@ -89,10 +106,15 @@ def main():
 2. 기사 선정 기준:
    - 지난 24시간 동안 여러 언론사가 공통으로 비중 있게 다룬 가장 중요한 뉴스를 선별할 것.
    - 동일 사안에 대한 여러 언론사 보도 내용을 하나로 종합할 것.
-3. 문체 및 분량 규칙 (매우 중요):
-   - 각 항목의 text는 정확히 3문장 내외로 작성할 것.
-   - 제목(title)과 본문(text)의 모든 문장은 반드시 명사 또는 명사형 어미('~함', '~임', '~기록', '~예정', '~발표', '~전망', '~추진', '~주의', '~가능성' 등)로 끝맺을 것. ('~다.', '~요.' 절대 금지)
-   - 배경 설명, 부연 해설, URL 링크, 출처 표기, 줄바꿈(\\n) 문단 구분을 절대 넣지 말고 핵심 사실만 간결하게 이어 쓸 것.
+3. 뉴스 및 날씨 문체 규칙 (매우 중요):
+   - 각 뉴스 항목의 text는 3~4문장으로 작성할 것.
+   - [사전 배경·맥락 필수] 독자가 제목만 보고는 알 수 없는 '사건의 발단, 범행·갈등 경위, 정책 추진 배경'을 첫 문장~둘째 문장에서 구체적 육하원칙(일시, 장소, 대상, 원인, 수치)으로 짚어줄 것.
+   - [제목 반복 금지] 제목(title)에 쓴 주어와 서술 내용을 본문 첫 문장에서 그대로 다시 반복하지 말 것.
+   - [순수 명사구 종결 필수] 제목(title)과 본문(text)의 모든 문장은 '~함', '~임', '~됨', '~다', '~요' 같은 용언·서술어 어미를 쓰지 말고, 반드시 순수 명사 또는 명사구로 딱 끊어 끝맺을 것.
+     * 좋은 끝맺음 예시: "이목 집중.", "검찰 송치 예정.", "긴급 체포.", "신상 공개 의결.", "1조 2,000억 원 순매도.", "기준금리 동결 전망."
+     * 나쁜 끝맺음 예시: "이목이 집중됨.", "검찰로 송치할 예정임.", "긴급 체포함.", "순매도세가 출회됨."
+   - [상투어 금지] "귀추가 주목됨", "흐름이 주목됨", "신중한 접근이 요구됨", "사회적 파장을 고려한 결정임", "대립이 지속될 전망임" 같은 빈껍데기 문장은 절대 쓰지 말 것.
+   - URL 링크, 출처 표기, 줄바꿈(\\n) 문단 구분은 넣지 말 것.
 
 [서울 기상청/Open-Meteo 데이터]
 {weather_raw}
