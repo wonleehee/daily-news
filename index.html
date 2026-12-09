@@ -252,60 +252,6 @@
       letter-spacing: -0.02em;
     }
 
-    .bar-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .mode-badge {
-      font-size: 0.76rem;
-      color: var(--text-muted);
-      background: var(--bg-page);
-      padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border-light);
-      cursor: pointer;
-      user-select: none;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 36px;
-      height: 26px;
-      transition: background 0.15s ease;
-    }
-
-    .mode-badge:hover {
-      background: var(--bg-subtle);
-    }
-
-    .btn-icon-refresh {
-      width: 26px;
-      height: 26px;
-      border-radius: 999px;
-      border: 1px solid var(--border-light);
-      background: var(--bg-page);
-      color: var(--text-secondary);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: background 0.15s ease, transform 0.2s ease;
-    }
-
-    .btn-icon-refresh:hover {
-      background: var(--bg-subtle);
-    }
-
-    .btn-icon-refresh.spinning svg {
-      animation: spin 0.45s ease;
-    }
-
-    @keyframes spin {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
-    }
-
     .weather-banner {
       background: var(--bg-subtle);
       border: 1px solid var(--border-mid);
@@ -318,7 +264,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 4px;
+      margin-bottom: 5px;
       gap: 8px;
     }
 
@@ -329,10 +275,28 @@
       letter-spacing: 0.02em;
     }
 
-    .weather-temp {
-      font-size: 0.84rem;
-      font-weight: 700;
-      color: var(--text-primary);
+    .btn-locate {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-mid);
+      color: var(--text-secondary);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn-locate:hover:not(:disabled) {
+      background: var(--bg-hover);
+    }
+
+    .btn-locate:disabled {
+      opacity: 0.6;
+      cursor: default;
     }
 
     .weather-summary {
@@ -409,44 +373,20 @@
       word-break: keep-all;
     }
 
-    .passage-wrap {
-      background: var(--bg-page);
-      border: 1px solid var(--border-light);
-      border-radius: 14px;
-      padding: 22px 20px 20px;
-      animation: fadeIn 0.2s ease;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(3px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .passage-text {
-      font-size: 0.98rem;
-      color: var(--text-primary);
-      line-height: 1.9;
-      letter-spacing: -0.01em;
-      word-break: keep-all;
-      margin-bottom: 18px;
-    }
-
-    .passage-meta {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      padding-top: 12px;
-      border-top: 1px solid var(--border-light);
-      font-size: 0.82rem;
-      color: var(--text-muted);
-      font-weight: 500;
-    }
-
     .loading-box {
       text-align: center;
       padding: 36px 12px;
       color: var(--text-muted);
       font-size: 0.88rem;
+    }
+
+    a[href*="netlify.com"],
+    div[id*="netlify"],
+    iframe[src*="netlify"] {
+      display: none !important;
+      visibility: hidden !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
     }
   </style>
 </head>
@@ -496,17 +436,6 @@
     <main class="content-card" aria-live="polite">
       <div class="date-bar">
         <h2 class="selected-date-label" id="selectedDateTitle">2026년 12월 9일 (수)</h2>
-        <div class="bar-actions">
-          <button type="button" class="mode-badge" id="modeBadge" title="뉴스 / 📖 전환">NEWS</button>
-          <button type="button" class="btn-icon-refresh" id="refreshBtn" aria-label="새로고침" title="새로고침">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-              <path d="M3 3v5h5"/>
-              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
-              <path d="M16 16h5v5"/>
-            </svg>
-          </button>
-        </div>
       </div>
       <div id="contentContainer"></div>
     </main>
@@ -652,8 +581,33 @@
     const pad = (n) => String(n).padStart(2, "0");
     const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     const SECTIONS = [["politics", "정치 & 외교"], ["economy", "경제"], ["society", "사회 & 사건사고"]];
-    let days = {}, selected = keyOf(new Date()), isLoading = true, localWeather = null;
+    const WEATHER_CACHE_KEY = "daily_news_pinned_weather_v1";
+
+    let days = {}, selected = keyOf(new Date()), isLoading = true, isLocating = false;
     let year = new Date().getFullYear(), month = new Date().getMonth();
+
+    function getPinnedWeather(dateKey) {
+      try {
+        const raw = localStorage.getItem(WEATHER_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && parsed.date === dateKey ? parsed.weather : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function savePinnedWeather(dateKey, weatherObj) {
+      try {
+        localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({
+          date: dateKey,
+          weather: weatherObj,
+          updatedAt: Date.now()
+        }));
+      } catch (e) {}
+    }
+
+    let localWeather = getPinnedWeather(keyOf(new Date()));
 
     function weatherLabel(code) {
       if (code === 0) return "맑음";
@@ -666,8 +620,19 @@
       return "천둥·비";
     }
 
-    async function fetchLocalWeather() {
-      if (!("geolocation" in navigator)) return;
+    function fetchAndPinLocalWeather(isManual = false) {
+      if (!("geolocation" in navigator) || isLocating) return;
+      const now = new Date();
+      const todayKey = keyOf(now);
+
+      if (!isManual) {
+        if (now.getHours() < 8) return;
+        if (getPinnedWeather(todayKey)) return;
+      }
+
+      isLocating = true;
+      if (selected === todayKey) render();
+
       navigator.geolocation.getCurrentPosition(async (pos) => {
         try {
           const { latitude: lat, longitude: lon } = pos.coords;
@@ -675,27 +640,35 @@
             fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=1`),
             fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ko`)
           ]);
-          if (!wRes.ok) return;
-          const w = await wRes.json();
-          let place = "현재 위치";
-          if (gRes.ok) {
-            const g = await gRes.json();
-            const raw = g.locality || g.city || g.principalSubdivision || "";
-            if (raw) place = raw.replace(/\s+/g, " ").trim();
+          if (wRes.ok) {
+            const w = await wRes.json();
+            let place = "현재 위치";
+            if (gRes.ok) {
+              const g = await gRes.json();
+              const raw = g.locality || g.city || g.principalSubdivision || "";
+              if (raw) place = raw.replace(/\s+/g, " ").trim();
+            }
+            const tMin = Math.round(w.daily.temperature_2m_min[0]);
+            const tMax = Math.round(w.daily.temperature_2m_max[0]);
+            const tCur = Math.round(w.current.temperature_2m);
+            const pop = w.daily.precipitation_probability_max[0] ?? 0;
+            const cond = weatherLabel(w.daily.weather_code[0]);
+            const curCond = weatherLabel(w.current.weather_code);
+            const weatherData = {
+              title: `${place} ${cond}, 최저 ${tMin}도·최고 ${tMax}도`,
+              text: `기준 기온 ${tCur}도(${curCond}), 낮 최고 ${tMax}도 예보. 강수 확률 최대 ${pop}% 수준. 일교차와 기상 변화 유의.`
+            };
+            localWeather = weatherData;
+            savePinnedWeather(todayKey, weatherData);
           }
-          const tMin = Math.round(w.daily.temperature_2m_min[0]);
-          const tMax = Math.round(w.daily.temperature_2m_max[0]);
-          const tCur = Math.round(w.current.temperature_2m);
-          const pop = w.daily.precipitation_probability_max[0] ?? 0;
-          const cond = weatherLabel(w.daily.weather_code[0]);
-          const curCond = weatherLabel(w.current.weather_code);
-          localWeather = {
-            title: `${place} ${cond}, 최저 ${tMin}도·최고 ${tMax}도`,
-            text: `현재 기온 ${tCur}도(${curCond}), 낮 최고 ${tMax}도 예보. 강수 확률 최대 ${pop}% 수준. 일교차와 기상 변화 유의.`
-          };
-          if (selected === keyOf(new Date())) render();
-        } catch (e) {}
-      }, () => {}, { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 });
+        } catch (e) {} finally {
+          isLocating = false;
+          if (selected === todayKey) render();
+        }
+      }, () => {
+        isLocating = false;
+        if (selected === todayKey) render();
+      }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 });
     }
 
     function renderCalendar() {
@@ -730,12 +703,25 @@
       const empty = () => box.append(el("div", "loading-box", isLoading ? "불러오는 중..." : "아직 발행된 글이 없어요"));
       if (!day) return empty();
 
-      const activeWeather = (selected === keyOf(new Date()) && localWeather) ? localWeather : day.weather;
+      const isToday = selected === keyOf(new Date());
+      const activeWeather = (isToday && localWeather) ? localWeather : day.weather;
       if (activeWeather) {
         const w = el("section", "weather-banner");
-        w.append(el("div", "weather-tag", "오늘 날씨"), el("div", "weather-summary", activeWeather.title), el("div", "weather-detail", activeWeather.text));
+        const wHead = el("div", "weather-header");
+        wHead.append(el("span", "weather-tag", "오늘 날씨"));
+
+        if (isToday && "geolocation" in navigator) {
+          const locBtn = el("button", "btn-locate", isLocating ? "위치 확인 중..." : "📍 위치 갱신");
+          locBtn.type = "button";
+          locBtn.disabled = isLocating;
+          locBtn.onclick = () => fetchAndPinLocalWeather(true);
+          wHead.append(locBtn);
+        }
+
+        w.append(wHead, el("div", "weather-summary", activeWeather.title), el("div", "weather-detail", activeWeather.text));
         box.append(w);
       }
+
       SECTIONS.forEach(([key, name]) => {
         if (!day[key]?.length) return;
         const sec = el("section", "category-section"), ul = el("ul", "news-list");
@@ -752,10 +738,16 @@
     const shift = (n) => { const d = new Date(year, month + n, 1); year = d.getFullYear(); month = d.getMonth(); renderCalendar(); };
     $("prevMonthBtn").onclick = () => shift(-1);
     $("nextMonthBtn").onclick = () => shift(1);
-    $("modeBadge").style.display = "none";
-    $("refreshBtn").hidden = true;
-    $("refreshBtn").style.display = "none";
-    $("todayBtn").onclick = () => { const now = new Date(); year = now.getFullYear(); month = now.getMonth(); selected = keyOf(now); render(); };
+    $("todayBtn").onclick = () => {
+      const now = new Date();
+      year = now.getFullYear();
+      month = now.getMonth();
+      selected = keyOf(now);
+      localWeather = getPinnedWeather(selected);
+      render();
+      fetchAndPinLocalWeather(false);
+    };
+
     async function loadData() {
       try {
         const res = await fetch(`./data.json?t=${Date.now()}`, { cache: "no-store" });
@@ -767,7 +759,7 @@
 
     render();
     loadData();
-    fetchLocalWeather();
+    fetchAndPinLocalWeather(false);
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   </script>
 </body>
