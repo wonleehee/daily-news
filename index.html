@@ -290,9 +290,9 @@
 
     .weather-line {
       font-size: 0.87rem;
-      font-weight: 600;
+      font-weight: 500;
       color: var(--text-primary);
-      line-height: 1.5;
+      line-height: 1.55;
       word-break: keep-all;
     }
 
@@ -396,7 +396,7 @@
 
     <main class="content-card" aria-live="polite">
       <div class="date-bar">
-        <h2 class="selected-date-label" id="selectedDateTitle">2026년 12월 9일 (수)</h2>
+        <h2 class="selected-date-label" id="selectedDateTitle">2026년 12월 10일 (목)</h2>
       </div>
       <div id="contentContainer"></div>
     </main>
@@ -408,16 +408,17 @@
     const pad = (n) => String(n).padStart(2, "0");
     const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     const SECTIONS = [["politics", "정치 & 외교"], ["economy", "경제"], ["society", "사회 & 사건사고"]];
-    const WEATHER_CACHE_KEY = "daily_news_pinned_weather_v2";
+    const WEATHER_CACHE_KEY = "daily_news_pinned_weather_v3";
 
     let days = {}, selected = keyOf(new Date()), isLoading = true, isLocating = false;
     let year = new Date().getFullYear(), month = new Date().getMonth();
 
-    function formatWeatherLine(w) {
-      if (!w) return "";
-      if (typeof w === "string") return w;
-      if (w.summary) return w.summary;
-      return [w.title, w.text].filter(Boolean).join(" · ");
+    function getWeatherLines(w) {
+      if (!w) return [];
+      if (typeof w === "string") return [w];
+      if (w.line1 || w.line2) return [w.line1, w.line2].filter(Boolean);
+      if (w.summary) return [w.summary];
+      return [w.title, w.text].filter(Boolean);
     }
 
     function getPinnedWeather(dateKey) {
@@ -491,7 +492,8 @@
             const pmSky = weatherLabel(w.hourly?.weather_code?.[15] ?? w.daily.weather_code[0]);
 
             const weatherData = {
-              summary: `${place} · ${daySky} · 최저 ${tMin}° / 최고 ${tMax}° (체감 ${fMin}°~${fMax}°) · 오전 ${amSky} / 오후 ${pmSky}`
+              line1: `${place}  ${daySky} (오전 ${amSky} / 오후 ${pmSky})`,
+              line2: `최저 ${tMin}° / 최고 ${tMax}° (체감 ${fMin}°~${fMax}°)`
             };
             localWeather = weatherData;
             savePinnedWeather(todayKey, weatherData);
@@ -540,8 +542,8 @@
 
       const isToday = selected === keyOf(new Date());
       const activeWeather = (isToday && localWeather) ? localWeather : day.weather;
-      const weatherText = formatWeatherLine(activeWeather);
-      if (weatherText) {
+      const lines = getWeatherLines(activeWeather);
+      if (lines.length) {
         const w = el("section", "weather-banner");
         const wHead = el("div", "weather-header");
         wHead.append(el("span", "weather-tag", "오늘 날씨"));
@@ -554,7 +556,8 @@
           wHead.append(locBtn);
         }
 
-        w.append(wHead, el("div", "weather-line", weatherText));
+        w.append(wHead);
+        lines.forEach((line) => w.append(el("div", "weather-line", line)));
         box.append(w);
       }
 
