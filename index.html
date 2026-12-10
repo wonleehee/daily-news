@@ -72,13 +72,6 @@
       color: var(--text-primary);
     }
 
-    .brand-sub {
-      font-size: 0.72rem;
-      font-weight: 500;
-      color: var(--text-muted);
-      margin-left: 3px;
-    }
-
     .btn-today {
       background: var(--bg-card);
       border: 1px solid var(--border-mid);
@@ -260,7 +253,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 5px;
+      margin-bottom: 6px;
       gap: 8px;
     }
 
@@ -295,18 +288,10 @@
       cursor: default;
     }
 
-    .weather-summary {
-      font-size: 0.9rem;
-      font-weight: 700;
+    .weather-line {
+      font-size: 0.87rem;
+      font-weight: 600;
       color: var(--text-primary);
-      line-height: 1.45;
-      margin-bottom: 3px;
-      word-break: keep-all;
-    }
-
-    .weather-detail {
-      font-size: 0.83rem;
-      color: var(--text-secondary);
       line-height: 1.5;
       word-break: keep-all;
     }
@@ -390,7 +375,7 @@
   <div class="container">
     <header>
       <div class="brand">
-        <h1 class="brand-title">오늘 뉴-스 <span class="brand-sub">(Made by 희원)</span></h1>
+        <h1 class="brand-title">오늘 뉴-스</h1>
       </div>
       <button type="button" class="btn-today" id="todayBtn">오늘</button>
     </header>
@@ -423,10 +408,17 @@
     const pad = (n) => String(n).padStart(2, "0");
     const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     const SECTIONS = [["politics", "정치 & 외교"], ["economy", "경제"], ["society", "사회 & 사건사고"]];
-    const WEATHER_CACHE_KEY = "daily_news_pinned_weather_v1";
+    const WEATHER_CACHE_KEY = "daily_news_pinned_weather_v2";
 
     let days = {}, selected = keyOf(new Date()), isLoading = true, isLocating = false;
     let year = new Date().getFullYear(), month = new Date().getMonth();
+
+    function formatWeatherLine(w) {
+      if (!w) return "";
+      if (typeof w === "string") return w;
+      if (w.summary) return w.summary;
+      return [w.title, w.text].filter(Boolean).join(" · ");
+    }
 
     function getPinnedWeather(dateKey) {
       try {
@@ -479,7 +471,7 @@
         try {
           const { latitude: lat, longitude: lon } = pos.coords;
           const [wRes, gRes] = await Promise.all([
-            fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=1`),
+            fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min&timezone=Asia%2FSeoul&forecast_days=1`),
             fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ko`)
           ]);
           if (wRes.ok) {
@@ -492,13 +484,14 @@
             }
             const tMin = Math.round(w.daily.temperature_2m_min[0]);
             const tMax = Math.round(w.daily.temperature_2m_max[0]);
-            const tCur = Math.round(w.current.temperature_2m);
-            const pop = w.daily.precipitation_probability_max[0] ?? 0;
-            const cond = weatherLabel(w.daily.weather_code[0]);
-            const curCond = weatherLabel(w.current.weather_code);
+            const fMin = Math.round(w.daily.apparent_temperature_min[0]);
+            const fMax = Math.round(w.daily.apparent_temperature_max[0]);
+            const daySky = weatherLabel(w.daily.weather_code[0]);
+            const amSky = weatherLabel(w.hourly?.weather_code?.[9] ?? w.daily.weather_code[0]);
+            const pmSky = weatherLabel(w.hourly?.weather_code?.[15] ?? w.daily.weather_code[0]);
+
             const weatherData = {
-              title: `${place} ${cond}, 최저 ${tMin}도·최고 ${tMax}도`,
-              text: `기준 기온 ${tCur}도(${curCond}), 낮 최고 ${tMax}도 예보. 강수 확률 최대 ${pop}% 수준. 일교차와 기상 변화 유의.`
+              summary: `${place} · ${daySky} · 최저 ${tMin}° / 최고 ${tMax}° (체감 ${fMin}°~${fMax}°) · 오전 ${amSky} / 오후 ${pmSky}`
             };
             localWeather = weatherData;
             savePinnedWeather(todayKey, weatherData);
@@ -547,7 +540,8 @@
 
       const isToday = selected === keyOf(new Date());
       const activeWeather = (isToday && localWeather) ? localWeather : day.weather;
-      if (activeWeather) {
+      const weatherText = formatWeatherLine(activeWeather);
+      if (weatherText) {
         const w = el("section", "weather-banner");
         const wHead = el("div", "weather-header");
         wHead.append(el("span", "weather-tag", "오늘 날씨"));
@@ -560,7 +554,7 @@
           wHead.append(locBtn);
         }
 
-        w.append(wHead, el("div", "weather-summary", activeWeather.title), el("div", "weather-detail", activeWeather.text));
+        w.append(wHead, el("div", "weather-line", weatherText));
         box.append(w);
       }
 
