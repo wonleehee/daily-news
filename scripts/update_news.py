@@ -10,11 +10,13 @@ from pydantic import BaseModel, Field
 
 
 class WeatherItem(BaseModel):
-    title: str = Field(
-        description="서울 오늘 날씨 요약 제목 (예: 서울 맑음, 최저 3도·최고 12도). 반드시 순수 명사/명사구로 끝맺음."
-    )
-    text: str = Field(
-        description="서울 오늘 기온, 강수 확률, 바람·체감 특이사항 등 3문장 내외. '~함/~임/~됨' 같은 용언 어미를 피하고 순수 명사/명사구로 끝맺음."
+    summary: str = Field(
+        description=(
+            "서울 오늘 날씨를 한 줄로 요약한 문자열. "
+            "반드시 '서울 · 날씨상태 · 최저 O° / 최고 O° (체감 O°~O°) · 오전 날씨 / 오후 날씨' 형식으로만 작성 "
+            "(예: 서울 · 맑음 · 최저 2° / 최고 12° (체감 1°~11°) · 오전 맑음 / 오후 구름 많음). "
+            "설명 문장이나 조언 절대 금지."
+        )
     )
 
 
@@ -44,19 +46,27 @@ def fetch_seoul_weather() -> str:
     url = (
         "https://api.open-meteo.com/v1/forecast"
         "?latitude=37.5665&longitude=126.9780"
-        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max"
+        "&hourly=weather_code"
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min"
         "&timezone=Asia%2FSeoul&forecast_days=1"
     )
     try:
         res = requests.get(url, timeout=15)
         res.raise_for_status()
-        d = res.json().get("daily", {})
-        return json.dumps(d, ensure_ascii=False)
+        data = res.json()
+        hourly = data.get("hourly", {})
+        daily = data.get("daily", {})
+        summary = {
+            "daily": daily,
+            "am_09_weather_code": (hourly.get("weather_code") or [None] * 24)[9],
+            "pm_15_weather_code": (hourly.get("weather_code") or [None] * 24)[15],
+        }
+        return json.dumps(summary, ensure_ascii=False)
     except Exception as e:
         return f"날씨 API 조회 실패: {e}"
 
 
-def fetch_google_news_rss(query: str, limit: int = 20) -> list[dict]:
+def fetch_google_news_rss(query: str, limit: int = 25) -> list[dict]:
     encoded = urllib.parse.quote(f"{query} when:1d")
     url = f"https://news.google.com/rss/search?q={encoded}&hl=ko&gl=KR&ceid=KR:ko"
     items = []
@@ -85,9 +95,9 @@ def main():
 
     weather_raw = fetch_seoul_weather()
     news_raw = {
-        "정치_외교": fetch_google_news_rss("한국 정치 대통령 국회 외교", limit=20),
-        "경제": fetch_google_news_rss("한국 경제 코스피 환율 기업 금리", limit=20),
-        "사회_사건사고": fetch_google_news_rss("한국 사회 사건 사고 검찰 법원", limit=20),
+        "정치_외교": fetch_google_news_rss("한국 정치 대통령 국회 외교", limit=25),
+        "경제": fetch_google_news_rss("한국 경제 코스피 환율 기업 금리", limit=25),
+        "사회_사건사고": fetch_google_news_rss("한국 사회 주요 이슈 정책 사건 재난", limit=25),
     }
 
     client = genai.Client(api_key=api_key)
@@ -99,20 +109,22 @@ def main():
 
 [엄격한 작성 규칙]
 1. 구성:
-   - weather: 서울 오늘 날씨 1건
+   - weather: 서울 오늘 날씨 한 줄 요약 1건
    - politics: 정치 & 외교 핵심 이슈 2건
    - economy: 경제 핵심 이슈 2건
    - society: 사회 & 사건사고 핵심 이슈 2건
-2. 기사 선정 기준:
-   - 지난 24시간 동안 여러 언론사가 공통으로 비중 있게 다룬 가장 중요한 뉴스를 선별할 것.
+2. 기사 선정 기준 (매우 중요):
+   - 지난 24시간 동안 여러 언론사가 공통으로 비중 있게 다룬, 전국민적 파급력이 큰 가장 중요한 톱뉴스를 선별할 것.
+   - [제외 대상] 연예인·유명인 개인 스토킹, 단순 개인 간 형사재판(1심·항소심 구형 및 선고), 지역 단발성 범죄 등 사회 구조적 파급력이 낮은 지엽적 사건·재판 기사는 절대 뽑지 말 것.
    - 동일 사안에 대한 여러 언론사 보도 내용을 하나로 종합할 것.
-3. 뉴스 및 날씨 문체 규칙 (매우 중요):
+3. 날씨(weather) 작성 규칙:
+   - weather.summary 하나에 '서울 · 날씨상태 · 최저 O° / 최고 O° (체감 O°~O°) · 오전 날씨 / 오후 날씨' 형식으로만 작성할 것.
+   - 기상 코드(WMO): 0=맑음, 1~3=구름 많음, 45~48=안개, 51~67=비, 71~77=눈, 80~82=소나기, 85~86=눈보라, 95~99=천둥·비.
+4. 뉴스(politics/economy/society) 문체 규칙:
    - 각 뉴스 항목의 text는 3~4문장으로 작성할 것.
    - [사전 배경·맥락 필수] 독자가 제목만 보고는 알 수 없는 '사건의 발단, 범행·갈등 경위, 정책 추진 배경'을 첫 문장~둘째 문장에서 구체적 육하원칙(일시, 장소, 대상, 원인, 수치)으로 짚어줄 것.
    - [제목 반복 금지] 제목(title)에 쓴 주어와 서술 내용을 본문 첫 문장에서 그대로 다시 반복하지 말 것.
    - [순수 명사구 종결 필수] 제목(title)과 본문(text)의 모든 문장은 '~함', '~임', '~됨', '~다', '~요' 같은 용언·서술어 어미를 쓰지 말고, 반드시 순수 명사 또는 명사구로 딱 끊어 끝맺을 것.
-     * 좋은 끝맺음 예시: "이목 집중.", "검찰 송치 예정.", "긴급 체포.", "신상 공개 의결.", "1조 2,000억 원 순매도.", "기준금리 동결 전망."
-     * 나쁜 끝맺음 예시: "이목이 집중됨.", "검찰로 송치할 예정임.", "긴급 체포함.", "순매도세가 출회됨."
    - [상투어 금지] "귀추가 주목됨", "흐름이 주목됨", "신중한 접근이 요구됨", "사회적 파장을 고려한 결정임", "대립이 지속될 전망임" 같은 빈껍데기 문장은 절대 쓰지 말 것.
    - URL 링크, 출처 표기, 줄바꿈(\\n) 문단 구분은 넣지 말 것.
 
